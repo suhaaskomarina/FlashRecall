@@ -1,4 +1,112 @@
 import streamlit as st
+import db
+
+# Safe to run on every rerun because the tables use CREATE TABLE IF NOT EXISTS.
+db.init_db()
 
 st.title("FlashRecall")
-st.write("Import your flashcard set.")
+st.write("Study flashcards with spaced repetition.")
+
+
+def show_decks_page():
+    st.header("Decks")
+
+    new_deck = st.text_input("New deck name")
+
+    if st.button("Add Deck"):
+        if new_deck.strip() == "":
+            st.warning("Please enter a deck name.")
+        else:
+            db.add_deck(new_deck.strip())
+
+            # Refresh the page so the new deck appears immediately.
+            st.rerun()
+
+    for deck_id, name in db.get_decks():
+        col1, col2 = st.columns([4, 1])
+
+        col1.write(name)
+
+        if col2.button("Delete", key=f"delete_deck_{deck_id}"):
+            db.delete_deck(deck_id)
+            st.rerun()
+
+
+def show_cards_page():
+    st.header("Cards")
+
+    decks = db.get_decks()
+
+    if not decks:
+        st.info("Create a deck first.")
+        return
+
+    # The dropdown displays the deck name
+    chosen_deck = st.selectbox(
+        "Choose a deck",
+        decks,
+        format_func=lambda d: d[1]
+    )
+
+    deck_id = chosen_deck[0]
+
+    with st.form("add_card", clear_on_submit=True):
+        front = st.text_input("Front")
+        back = st.text_area("Back")
+
+        submitted = st.form_submit_button("Add Card")
+
+    if submitted:
+        if front.strip() == "" or back.strip() == "":
+            st.warning("Fill in both Front and Back.")
+        else:
+            db.add_card(deck_id, front.strip(), back.strip())
+            st.rerun()
+
+    for card_id, card_front, card_back, box, next_review in db.get_cards(deck_id):
+
+        # Expander creates a collapsible card editor.
+        with st.expander(card_front):
+
+            st.caption(f"Box {box} · next review {next_review}")
+
+            new_front = st.text_input(
+                "Front",
+                value=card_front,
+                key=f"front_{card_id}"
+            )
+
+            new_back = st.text_area(
+                "Back",
+                value=card_back,
+                key=f"back_{card_id}"
+            )
+
+            col1, col2 = st.columns(2)
+
+            if col1.button("Save", key=f"save_{card_id}"):
+
+                if new_front.strip() == "" or new_back.strip() == "":
+                    st.warning("Front and Back cannot be empty.")
+                else:
+                    db.update_card(
+                        card_id,
+                        new_front.strip(),
+                        new_back.strip()
+                    )
+                    st.rerun()
+
+            if col2.button("Delete", key=f"delete_card_{card_id}"):
+                db.delete_card(card_id)
+                st.rerun()
+
+
+page = st.sidebar.radio(
+    "Go to",
+    ["Decks", "Cards"]
+)
+
+if page == "Decks":
+    show_decks_page()
+else:
+    show_cards_page()
