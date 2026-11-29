@@ -73,4 +73,17 @@ def delete_card(card_id):
     conn.commit()
     conn.close()
 
+def get_due_cards(deck_id, today):
+    conn = get_connection()
+    # Dates are stored in YMD which allows <= to find the cards that are due today or earlier
+    rows = conn.execute("SELECT id, front, back, box FROM cards WHERE deck_id = ? AND next_review <= ?", (deck_id, today)).fetchall()
+    conn.close()
+    return rows
+
+def update_card_schedule(card_id, box, next_review):
+    conn = get_connection()
+    conn.execute("UPDATE cards SET box = ?, next_review = ? WHERE id = ?", (box, next_review, card_id))
+    conn.commit()
+    conn.close()
+
 

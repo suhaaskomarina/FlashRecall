@@ -1,5 +1,9 @@
+from datetime import date
+
 import streamlit as st
+
 import db
+import scheduler
 
 # Safe to run on every rerun because the tables use CREATE TABLE IF NOT EXISTS.
 db.init_db()
@@ -101,12 +105,85 @@ def show_cards_page():
                 st.rerun()
 
 
+def record_answer(card_id, box, correct):
+    new_box, next_review = scheduler.next_schedule(
+        box,
+        correct,
+        date.today()
+    )
+
+    db.update_card_schedule(
+        card_id,
+        new_box,
+        next_review
+    )
+
+    st.session_state.revealed_id = None
+    st.rerun()
+
+
+def show_study_page():
+    st.header("Study")
+
+    decks = db.get_decks()
+
+    if not decks:
+        st.info("Create a deck first.")
+        return
+
+    chosen_deck = st.selectbox(
+        "Choose a deck",
+        decks,
+        format_func=lambda d: d[1]
+    )
+
+    deck_id = chosen_deck[0]
+
+    due_cards = db.get_due_cards(
+        deck_id,
+        date.today().isoformat()
+    )
+
+    if not due_cards:
+        st.success("No cards due today. Come back later!")
+        return
+
+    st.write(f"{len(due_cards)} cards due")
+
+    card_id, front, back, box = due_cards[0]
+
+    st.subheader(front)
+
+    # Store the card's id (not just True) so a reveal never carries over to a different card or deck.
+    if "revealed_id" not in st.session_state:
+        st.session_state.revealed_id = None
+
+    if st.session_state.revealed_id != card_id:
+
+        if st.button("Show Answer"):
+            st.session_state.revealed_id = card_id
+            st.rerun()
+
+    else:
+        st.write(back)
+
+        col1, col2 = st.columns(2)
+
+        if col1.button("Got it"):
+            record_answer(card_id, box, True)
+
+        if col2.button("Missed it"):
+            record_answer(card_id, box, False)
+
+
 page = st.sidebar.radio(
     "Go to",
-    ["Decks", "Cards"]
+    ["Decks", "Cards", "Study"]
 )
 
 if page == "Decks":
     show_decks_page()
-else:
+elif page == "Cards":
     show_cards_page()
+else:
+    show_study_page()
