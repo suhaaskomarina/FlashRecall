@@ -1,3 +1,4 @@
+import csv
 from datetime import date
 
 import streamlit as st
@@ -36,6 +37,39 @@ def show_decks_page():
             st.rerun()
 
 
+def show_import_section(deck_id):
+    uploaded = st.file_uploader("Import cards from CSV", type="csv")
+
+    # Import only when the button is clicked. Streamlit reruns the script on every
+    # interaction, so importing whenever a file is present would add duplicate cards.
+    if uploaded is not None and st.button("Import Cards"):
+        try:
+            # Uploads arrive as bytes; "utf-8-sig" also strips the hidden marker
+            # Excel adds to the start of CSV files, which would break the header check.
+            lines = uploaded.getvalue().decode("utf-8-sig").splitlines()
+        except UnicodeDecodeError:
+            st.error("Could not read that file. Make sure it's a valid CSV.")
+            return
+
+        reader = csv.DictReader(lines)
+
+        if reader.fieldnames is None or "front" not in reader.fieldnames or "back" not in reader.fieldnames:
+            st.error("The CSV needs 'front' and 'back' columns.")
+            return
+
+        imported = 0
+        for row in reader:
+            front = (row["front"] or "").strip()
+            back = (row["back"] or "").strip()
+
+            # Skip rows missing either side instead of creating half-empty cards.
+            if front and back:
+                db.add_card(deck_id, front, back)
+                imported += 1
+
+        st.success(f"Imported {imported} cards.")
+
+
 def show_cards_page():
     st.header("Cards")
 
@@ -53,6 +87,7 @@ def show_cards_page():
     )
 
     deck_id = chosen_deck[0]
+    show_import_section(deck_id)
 
     with st.form("add_card", clear_on_submit=True):
         front = st.text_input("Front")
