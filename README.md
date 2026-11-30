@@ -82,4 +82,4 @@ The database file is created automatically on first run.
 
 ## Demo
 
-[Video walkthrough link goes here]
+(https://youtu.be/mhaN68DNQTc)
